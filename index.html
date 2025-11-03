@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Weather App 🌦️</title>
+
+  <!-- Basic styles (you can move to style.css) -->
+  <style>
+    :root{
+      --card-bg: #ffffff;
+      --page-bg: linear-gradient(180deg,#d8ecff 0%, #f7fbff 100%);
+      --accent: #007bff;
+      --muted: #6b7280;
+      --radius: 14px;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      background:var(--page-bg);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+      color:#0f172a;
+    }
+
+    .app {
+      width:100%;
+      max-width:420px;
+      background:var(--card-bg);
+      border-radius:var(--radius);
+      box-shadow:0 10px 30px rgba(2,6,23,0.08);
+      padding:22px;
+      text-align:center;
+    }
+
+    h1{
+      margin:0 0 10px;
+      font-size:20px;
+      letter-spacing:0.2px;
+    }
+
+    .search {
+      display:flex;
+      gap:8px;
+      margin:16px 0 10px;
+    }
+
+    .search input{
+      flex:1;
+      padding:10px 12px;
+      border:1px solid #e6eefb;
+      border-radius:10px;
+      font-size:15px;
+      outline:none;
+      box-shadow:inset 0 -1px 0 rgba(2,6,23,0.02);
+    }
+
+    .search button{
+      padding:10px 14px;
+      border-radius:10px;
+      border:none;
+      background:var(--accent);
+      color:white;
+      cursor:pointer;
+      font-weight:600;
+    }
+    .search button:active{transform:translateY(1px)}
+
+    .meta{
+      font-size:13px;
+      color:var(--muted);
+      margin-bottom:12px;
+    }
+
+    .card {
+      margin-top:10px;
+      padding:18px;
+      border-radius:12px;
+      background: linear-gradient(180deg, rgba(2,123,255,0.06), rgba(2,123,255,0.02));
+      display:flex;
+      gap:12px;
+      align-items:center;
+      justify-content:space-between;
+    }
+
+    .left {
+      text-align:left;
+    }
+    .city {
+      font-size:18px;
+      font-weight:700;
+      margin-bottom:6px;
+    }
+    .temp {
+      font-size:34px;
+      font-weight:800;
+      margin:2px 0;
+    }
+    .desc {
+      font-size:14px;
+      color:var(--muted);
+    }
+
+    .right {
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      gap:8px;
+    }
+
+    .icon {
+      width:76px;
+      height:76px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      border-radius:12px;
+      background: rgba(255,255,255,0.6);
+      box-shadow:0 6px 14px rgba(2,6,23,0.05);
+      font-size:36px;
+    }
+
+    .extra {
+      font-size:13px;
+      color:var(--muted);
+    }
+
+    .note {
+      margin-top:14px;
+      color:var(--muted);
+      font-size:13px;
+    }
+
+    .error {
+      margin-top:12px;
+      color:#b91c1c;
+      font-weight:600;
+    }
+
+    footer {
+      margin-top:14px;
+      font-size:12px;
+      color:var(--muted);
+    }
+
+    /* small responsiveness */
+    @media (max-width:420px){
+      .temp { font-size:30px; }
+      .icon { width:62px; height:62px; font-size:30px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app" role="main">
+    <h1>Weather App 🌦️</h1>
+    <div class="meta">Search a city to get current temperature and condition</div>
+
+    <div class="search" role="search">
+      <input id="cityInput" type="text" placeholder="Enter city name (e.g., Mumbai)" aria-label="City name" />
+      <button id="searchBtn">Search</button>
+    </div>
+
+    <div id="resultArea" aria-live="polite">
+      <!-- populated by JS -->
+    </div>
+
+    <div id="errorMsg" class="error" role="status" aria-atomic="true" style="display:none"></div>
+
+    <div class="note">Tip: Replace <code>YOUR_API_KEY</code> in the script with your OpenWeather API key.</div>
+    <footer>Built with HTML • CSS • JavaScript</footer>
+  </main>
+
+  <!-- Script (you can move to script.js) -->
+  <script>
+    // Replace with your OpenWeather API key
+    const API_KEY = "YOUR_API_KEY";
+
+    const searchBtn = document.getElementById("searchBtn");
+    const cityInput = document.getElementById("cityInput");
+    const resultArea = document.getElementById("resultArea");
+    const errorMsg = document.getElementById("errorMsg");
+
+    // helper: emoji from condition id (simple mapping)
+    function weatherEmoji(weatherId) {
+      if (weatherId >= 200 && weatherId < 300) return "⛈️"; // thunderstorm
+      if (weatherId >= 300 && weatherId < 600) return "🌧️"; // drizzle/rain
+      if (weatherId >= 600 && weatherId < 700) return "❄️"; // snow
+      if (weatherId >= 700 && weatherId < 800) return "🌫️"; // atmosphere
+      if (weatherId === 800) return "☀️"; // clear
+      if (weatherId > 800 && weatherId < 900) return "☁️"; // clouds
+      return "🌤️";
+    }
+
+    async function fetchWeather(city) {
+      // clear previous
+      errorMsg.style.display = "none";
+      resultArea.innerHTML = "";
+
+      if (!city || city.trim() === "") {
+        showError("Please enter a city name.");
+        return;
+      }
+
+      // show loading
+      resultArea.innerHTML = '<div style="color:var(--muted);padding:18px">Loading…</div>';
+
+      try {
+        const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city)}&appid=${API_KEY}&units=metric`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        // handle not found or API errors
+        if (data.cod === "404" || data.cod === 404) {
+          showError("City not found. Try another city name.");
+          return;
+        }
+        if (data.cod && data.cod !== 200) {
+          // example: invalid API key returns 401
+          showError(data.message || "Unable to fetch weather.");
+          return;
+        }
+
+        // build result UI
+        const emoji = weatherEmoji(data.weather[0].id);
+        const markup = `
+          <div class="card" role="region" aria-label="Weather result for ${data.name}">
+            <div class="left">
+              <div class="city">${data.name}, ${data.sys.country}</div>
+              <div class="temp">${Math.round(data.main.temp)}°C</div>
+              <div class="desc">${capitalize(data.weather[0].description)}</div>
+            </div>
+            <div class="right">
+              <div class="icon" aria-hidden="true">${emoji}</div>
+              <div class="extra">💨 ${data.wind.speed} m/s</div>
+              <div class="extra">🌡️ Feels ${Math.round(data.main.feels_like)}°C</div>
+            </div>
+          </div>
+        `;
+        resultArea.innerHTML = markup;
+      } catch (err) {
+        console.error(err);
+        showError("Network error. Please check your internet connection.");
+      }
+    }
+
+    function showError(message) {
+      resultArea.innerHTML = "";
+      errorMsg.textContent = message;
+      errorMsg.style.display = "block";
+    }
+
+    function capitalize(s){
+      return s.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    }
+
+    // event listeners
+    searchBtn.addEventListener("click", () => fetchWeather(cityInput.value));
+    cityInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") fetchWeather(cityInput.value);
+    });
+
+    // Optional: try a default city on load
+    // fetchWeather("Mumbai");
+  </script>
+</body>
+  </html>
